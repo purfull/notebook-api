@@ -1,11 +1,11 @@
-const Customer = require('./customers/model');
-const Cart = require('./cart/model');
-const CartItem = require('./cartItems/model');
-const Address = require('./address/model');
-const Product = require('./product/model');
-const Category = require('./category/model');
-const SubCategory = require('./subCategory/model');
-const Review = require('./productReview/model');
+const Customer = require('../models/customers.model');
+const Cart = require('../models/cart.model');
+const CartItem = require('../models/cartItems.model');
+// const Address = require('./address/model');
+const Product = require('../models/product.model');
+const Category = require('../models/productCategory.model');
+const SubCategory = require('../models/productSubCategory.model');
+const Review = require('../models/productReview.model');
 
 Product.hasMany(Review, { foreignKey: 'productId', onDelete: 'CASCADE' });
 Review.belongsTo(Product, { foreignKey: 'productId' });
@@ -33,8 +33,8 @@ Product.belongsTo(SubCategory, {
 Customer.hasOne(Cart, { foreignKey: 'customerId' });
 Cart.belongsTo(Customer, { foreignKey: 'customerId' });
 
-Customer.hasMany(Address, { foreignKey: 'customerId' });
-Address.belongsTo(Customer, { foreignKey: 'customerId' });
+// Customer.hasMany(Address, { foreignKey: 'customerId' });
+// Address.belongsTo(Customer, { foreignKey: 'customerId' });
 
 Cart.hasMany(CartItem, { foreignKey: 'cartId' });
 CartItem.belongsTo(Cart, { foreignKey: 'cartId' });

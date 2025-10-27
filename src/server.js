@@ -3,7 +3,6 @@ dotenv.config()
 
 const express = require('express');
 
-const cors = require('cors');
 const cookieParser = require('cookie-parser');
 
 const app = require("./app.js");
@@ -11,14 +10,6 @@ const db = require("./config/db.js");
 
 const PORT = process.env.PORT || 3000;
 
-const corsOptions = {
-    origin: "*",
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], 
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true
-};
-  
-  app.use(cors(corsOptions));
   app.use(cookieParser()); 
 
 
