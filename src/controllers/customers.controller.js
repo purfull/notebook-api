@@ -3,7 +3,11 @@ const bcrypt = require("bcryptjs");
 const path = require("path");
 const fs = require("fs");
 const { Op, literal } = require("sequelize");
-const { generateAccessToken, generateRefreshToken } = require("../services/jwt.service");
+const { validateOtpToken } = require("../services/otp.service")
+const {
+  generateAccessToken,
+  generateRefreshToken,
+} = require("../services/jwt.service");
 
 const getAllCustomers = async (req, res) => {
   try {
@@ -92,6 +96,7 @@ const getCustomersById = async (req, res) => {
 
 const createCustomers = async (req, res) => {
   const {
+    otpToken,
     userName,
     name,
     email,
@@ -104,7 +109,7 @@ const createCustomers = async (req, res) => {
     postalCode,
     isB2B,
     businessName,
-    role
+    role,
   } = req.body;
 
   try {
@@ -113,8 +118,17 @@ const createCustomers = async (req, res) => {
         .status(401)
         .json({ success: false, message: "missing password" });
     }
-    const hashedPassword = await bcrypt.hash(password, 10);
     
+    const validation = await validateOtpToken({
+      type: 'reset-password',
+      identifier: email,
+      token: otpToken,
+    });
+
+    if (!validation.success) {
+      return res.status(403).json(validation);
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     const newCustomers = await Customers.create({
       userName,
@@ -127,11 +141,10 @@ const createCustomers = async (req, res) => {
       state,
       country,
       postalCode,
-    isB2B,
-    businessName,
-    role
+      isB2B,
+      businessName,
+      role,
     });
-
 
     const updatedCustomers = { ...newCustomers.toJSON() };
 
@@ -145,20 +158,20 @@ const createCustomers = async (req, res) => {
     const accessToken = generateAccessToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
-    const isMobile = req.headers["platform"] === "mobile";
-    if (!isMobile) {
-      res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "Strict",
-        maxAge: process.env.COOKIE_MAX_AGE,
-      });
-    }
+    // const isMobile = req.headers["platform"] === "mobile";
+    // if (!isMobile) {
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: false,
+      sameSite: "Strict",
+      maxAge: process.env.COOKIE_MAX_AGE,
+    });
+    // }
 
     res.json({
       success: true,
       accessToken,
-      refreshToken: isMobile ? refreshToken : undefined,
+      // refreshToken: isMobile ? refreshToken : undefined,
       message: "customer created successfully",
       data: updatedCustomers,
     });
@@ -170,6 +183,114 @@ const createCustomers = async (req, res) => {
   }
 };
 
+const customerLogin = async (req, res) => {
+  const { email, password, credential: googleToken } = req.body;
+
+  try {
+    let user;
+
+    if (googleToken) {
+      const ticket = await client.verifyIdToken({
+        idToken: googleToken,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+
+      const payload = ticket.getPayload();
+      const { email, name, sub: googleId } = payload;
+
+      user = await Customers.findOne({ where: { email } });
+
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+        // user = await Customers.create({
+        //   email,
+        //   full_name: name,
+        //   google_id: googleId,
+        //   type: 'google',
+        // });
+      }
+    } else if (email && password) {
+      user = await Customers.findOne({ where: { email: email } });
+
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch)
+        return res.status(401).json({ message: "Invalid password" });
+    } else {
+      return res.status(400).json({ message: "Missing credentials" });
+    }
+    const payload = {
+      id: user?.id,
+      name: user?.name,
+      email: user?.email,
+      phone: user?.phone,
+    };
+
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = generateRefreshToken(payload);
+
+    // const isMobile = req.headers["platform"] === "mobile";
+    // if (!isMobile) {
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: false,
+      sameSite: "Strict",
+      maxAge: process.env.COOKIE_MAX_AGE,
+    });
+    // }
+    return res.json({
+      success: true,
+      message: "Login successful",
+      accessToken,
+      user
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  try {
+    const { email, newPassword, otpToken } = req.body;
+
+    const user = await Customers.findOne({ where: { email } });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found with this email',
+      });
+    }
+
+    const validation = await validateOtpToken({
+      type: 'reset-password',
+      identifier: email,
+      token: otpToken,
+    });
+
+    if (!validation.success) {
+      return res.status(403).json(validation);
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await Customers.update({ password: hashedPassword }, { where: { email } });
+
+    return res.json({
+      success: true,
+      message: 'Password reset successfully',
+    });
+  } catch (error) {
+    console.error('Error in resetPassword:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+};
 
 const updateCustomers = async (req, res) => {
   let {
@@ -185,7 +306,7 @@ const updateCustomers = async (req, res) => {
     postalCode,
     isB2B,
     businessName,
-    role
+    role,
   } = req.body;
 
   try {
@@ -206,9 +327,9 @@ const updateCustomers = async (req, res) => {
         country,
         status,
         postalCode,
-    isB2B,
-    businessName,
-    role
+        isB2B,
+        businessName,
+        role,
       },
       { where: { id } }
     );
@@ -253,6 +374,8 @@ module.exports = {
   getAllCustomers,
   getCustomersById,
   createCustomers,
+  customerLogin,
+  resetPassword,
   updateCustomers,
   deleteCustomers,
 };
