@@ -8,6 +8,7 @@ const { errorHandler } = require("./middlewares/errorHandler.js");
 
 const customerRoutes = require("./routes/customers.routes.js");
 const otpRoutes = require("./routes/otp.routes.js");
+const productRoutes = require("./routes/product.routes.js");
 
 require('./utils/relationship.js');
 
@@ -29,6 +30,7 @@ app.use(apiRateLimiter);
 
 app.use("/customer", customerRoutes);
 app.use("/otp", otpRoutes);
+app.use("/product", productRoutes);
 // app.use("/health", healthRoutes);
 
 app.use(errorHandler);
